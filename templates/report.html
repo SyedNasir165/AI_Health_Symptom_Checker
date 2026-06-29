@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Health Report — HealthAI</title>
+  <link rel="stylesheet" href="{{ url_for('static', filename='style.css') }}" />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+</head>
+<body>
+
+<nav class="navbar">
+  <div class="nav-inner">
+    <a href="{{ url_for('index') }}" class="nav-brand"><span class="brand-icon">⚕</span> HealthAI</a>
+    <ul class="nav-links">
+      <li><a href="{{ url_for('dashboard') }}">Dashboard</a></li>
+      <li><a href="{{ url_for('chatbot') }}">Chatbot</a></li>
+      <li><a href="{{ url_for('report') }}" class="active">Report</a></li>
+      <li><a href="{{ url_for('logout') }}">Logout</a></li>
+      <li><button id="themeToggle" class="theme-btn">🌙</button></li>
+    </ul>
+  </div>
+</nav>
+
+{% with messages = get_flashed_messages(with_categories=true) %}
+  {% if messages %}
+    <div class="flash-container">
+      {% for category, message in messages %}
+        <div class="flash flash-{{ category }}">{{ message }}</div>
+      {% endfor %}
+    </div>
+  {% endif %}
+{% endwith %}
+
+<main class="dash-main">
+  <div class="dash-header">
+    <div>
+      <h1>Health Analysis Report</h1>
+      <p>Detailed view of your symptom analysis</p>
+    </div>
+    <div class="action-row">
+      <a href="{{ url_for('download_report') }}" class="btn btn-primary">⬇ Download PDF</a>
+      <a href="{{ url_for('dashboard') }}"        class="btn btn-outline">← Back</a>
+    </div>
+  </div>
+
+  {% if data %}
+  {% set pred = data.prediction %}
+  {% set sugs = data.suggestions %}
+
+  <!-- Report card -->
+  <div class="report-wrapper" id="reportContent">
+
+    <!-- Header banner -->
+    <div class="report-banner">
+      <div class="report-title">⚕ HealthAI — Analysis Report</div>
+      <div class="report-date">{{ "now" | replace("now", "") }}Generated on: <strong id="reportDate"></strong></div>
+    </div>
+
+    <!-- Patient info -->
+    <section class="card report-section">
+      <h3>📋 Analysis Details</h3>
+      <div class="detail-grid">
+        <div class="detail-item"><span class="dl">Patient</span><span class="dv">{{ session.username }}</span></div>
+        <div class="detail-item"><span class="dl">Symptoms Entered</span><span class="dv">{{ data.symptoms_input }}</span></div>
+        <div class="detail-item"><span class="dl">Matched Symptoms</span>
+          <span class="dv">
+            {% for s in pred.matched_symptoms %}
+              <span class="sym-tag">{{ s.replace('_',' ') }}</span>
+            {% endfor %}
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Diagnosis -->
+    <section class="card report-section">
+      <h3>🩺 Diagnosis</h3>
+      <div class="diagnosis-row">
+        <div class="diag-box">
+          <div class="diag-label">Predicted Disease</div>
+          <div class="diag-value">{{ pred.disease }}</div>
+        </div>
+        <div class="diag-box">
+          <div class="diag-label">Confidence Score</div>
+          <div class="diag-value conf-value
+            {% if pred.confidence >= 70 %}conf-high
+            {% elif pred.confidence >= 40 %}conf-mid
+            {% else %}conf-low{% endif %}">
+            {{ pred.confidence }}%
+          </div>
+        </div>
+      </div>
+      {% if pred.needs_more_symptoms %}
+        <p class="hint warning-text">Only one recognised symptom was found. Add more symptoms before relying on this result.</p>
+      {% endif %}
+      {% if pred.uncertainty_note %}
+        <p class="hint warning-text">{{ pred.uncertainty_note }}</p>
+      {% endif %}
+
+      <!-- Top predictions table -->
+      {% if pred.top_predictions %}
+      <h4>Alternative Diagnoses</h4>
+      <table class="pred-table">
+        <thead><tr><th>Disease</th><th>Probability</th></tr></thead>
+        <tbody>
+          {% for p in pred.top_predictions %}
+          <tr>
+            <td>{{ p.disease }}</td>
+            <td>
+              <div class="mini-bar">
+                <div class="mini-fill" style="width:{{ p.probability }}%"></div>
+                <span>{{ p.probability }}%</span>
+              </div>
+            </td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+      {% endif %}
+    </section>
+
+    <!-- Medical guidance -->
+    <section class="card report-section">
+      <h3>💡 Medical Guidance</h3>
+      <ol class="report-suggestions">
+        {% for s in sugs %}
+          <li>{{ s }}</li>
+        {% endfor %}
+      </ol>
+    </section>
+
+    <!-- Charts -->
+    <section class="card report-section">
+      <h3>📊 Data Visualisations</h3>
+      <div class="chart-grid">
+        {% set charts = [
+          ('charts/prediction_confidence.png', 'Prediction Confidence'),
+          ('charts/disease_frequency.png',    'Disease Frequency'),
+          ('charts/symptom_frequency.png',    'Symptom Frequency'),
+        ] %}
+        {% for src, cap in charts %}
+        <div class="chart-item">
+          <img src="{{ url_for('static', filename=src) }}" alt="{{ cap }}" class="chart-img" />
+          <p class="chart-caption">{{ cap }}</p>
+        </div>
+        {% endfor %}
+        <div class="chart-item full-width">
+          <img src="{{ url_for('static', filename='charts/symptom_heatmap.png') }}"
+               alt="Heatmap" class="chart-img" />
+          <p class="chart-caption">Disease–Symptom Heatmap</p>
+        </div>
+      </div>
+    </section>
+
+    <!-- Disclaimer -->
+    <div class="disclaimer-box">
+      ⚠ <strong>Disclaimer:</strong> This report is generated by an AI system for
+      informational purposes only. It is <strong>not</strong> a substitute for
+      professional medical advice, diagnosis, or treatment. Always seek guidance
+      from a qualified healthcare professional.
+    </div>
+
+  </div><!-- /report-wrapper -->
+
+  {% else %}
+  <div class="card empty-state">
+    <p>No report found. Please run a symptom check first.</p>
+    <a href="{{ url_for('dashboard') }}" class="btn btn-primary" style="margin-top:1rem;">
+      Go to Dashboard
+    </a>
+  </div>
+  {% endif %}
+
+</main>
+
+<footer class="footer">
+  <p>— Educational purposes only.</p>
+</footer>
+
+<script src="{{ url_for('static', filename='script.js') }}"></script>
+<script>
+  // Set current date in report
+  document.getElementById("reportDate").textContent =
+    new Date().toLocaleDateString("en-GB", { day:"numeric", month:"long", year:"numeric",
+                                              hour:"2-digit", minute:"2-digit" });
+</script>
+</body>
+</html>
